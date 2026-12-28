@@ -77,7 +77,6 @@ jobs:
 
   gpu-verdict:
     name: ${{ github.event_name == 'push' && 'GPU E2E verdict' || 'GPU E2E (requested run)' }}
-    if: ${{ !cancelled() }}
     needs: [plan, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 5
