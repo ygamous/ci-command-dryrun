@@ -1,0 +1,14 @@
+{
+  "lanes": {
+    "cpu": {"enabled": true, "gpu": false},
+    "vllm": {"enabled": true, "gpu": true},
+    "sglang-hicache": {"enabled": false, "gpu": true}
+  },
+  "combinations": [
+    {"id": "cpu-lint-unit", "lane": "cpu", "status": "automated"},
+    {"id": "vllm-dense-agg-guard", "lane": "vllm", "status": "automated"},
+    {"id": "vllm-gdn-agg-guard", "lane": "vllm", "status": "automated"},
+    {"id": "vllm-smoke", "lane": "vllm", "status": "skipped"},
+    {"id": "sglang-hicache-dense-agg", "lane": "sglang-hicache", "status": "automated"}
+  ]
+}

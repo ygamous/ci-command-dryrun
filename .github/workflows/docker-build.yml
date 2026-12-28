@@ -1,0 +1,93 @@
+name: Docker Build
+
+on:
+  push:
+    branches:
+      - "pull-request/[0-9]+"
+  workflow_dispatch:
+    inputs:
+      only:
+        description: Combination IDs to run (empty = every enabled lane)
+        required: false
+        type: string
+        default: ""
+      sha:
+        description: The commit the comment workflow checked
+        required: false
+        type: string
+        default: ""
+
+concurrency:
+  # Every run on a mirror branch shares one group, whatever started it.
+  # A requested run whose sha is not the branch's commit gets its own group.
+  group: docker-build-${{ (startsWith(github.ref_name, 'pull-request/') && (github.event_name != 'workflow_dispatch' || inputs.sha == '' || inputs.sha == github.sha)) && github.ref_name || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      stale: ${{ steps.decide.outputs.stale }}
+      mode: ${{ steps.decide.outputs.mode }}
+    steps:
+      - id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          ONLY: ${{ inputs.only }}
+          WANT: ${{ inputs.sha }}
+        run: |
+          stale=false
+          mode=automatic
+          if [ "$EVENT" = workflow_dispatch ]; then
+            if [ -n "$ONLY" ]; then mode=only; else mode=all; fi
+            if [ -n "$WANT" ] && [ "$WANT" != "$GITHUB_SHA" ]; then
+              stale=true
+              echo "Not applied: the branch moved from $WANT to $GITHUB_SHA." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          echo "mode=$mode only=$ONLY stale=$stale attempt=$GITHUB_RUN_ATTEMPT" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "stale=$stale" >> "$GITHUB_OUTPUT"
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+
+  e2e:
+    needs: plan
+    if: needs.plan.outputs.stale != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Stub GPU job
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KIND: ${{ github.event_name == 'push' && 'push' || 'dispatch' }}
+        run: |
+          ctl=$(gh api "repos/$GITHUB_REPOSITORY/contents/control.json?ref=control" --jq .content | base64 -d)
+          result=$(jq -r ".${KIND}_result" <<<"$ctl")
+          secs=$(jq -r ".${KIND}_sleep" <<<"$ctl")
+          echo "LINGER=$(jq -r .linger <<<"$ctl")" >> "$GITHUB_ENV"
+          echo "kind=$KIND result=$result sleep=$secs"
+          sleep "$secs"
+          test "$result" = pass
+      - name: Linger after a cancel
+        if: cancelled()
+        run: sleep "${LINGER:-0}"
+
+  gpu-verdict:
+    name: ${{ github.event_name == 'push' && 'GPU E2E verdict' || 'GPU E2E (requested run)' }}
+    if: always()
+    needs: [plan, e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          PLAN: ${{ needs.plan.result }}
+          E2E: ${{ needs.e2e.result }}
+          STALE: ${{ needs.plan.outputs.stale }}
+        run: |
+          echo "plan=$PLAN e2e=$E2E stale=$STALE" | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$PLAN" = success
+          if [ "$STALE" = true ]; then exit 0; fi
+          test "$E2E" = success
