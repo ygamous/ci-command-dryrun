@@ -5,22 +5,11 @@ on:
     branches:
       - "pull-request/[0-9]+"
   workflow_dispatch:
-    inputs:
-      only:
-        description: Combination IDs to run (empty = every enabled lane)
-        required: false
-        type: string
-        default: ""
-      sha:
-        description: The commit the comment workflow checked
-        required: false
-        type: string
-        default: ""
 
 concurrency:
   # Every run on a mirror branch shares one group, whatever started it.
   # A requested run whose sha is not the branch's commit gets its own group.
-  group: docker-build-${{ (startsWith(github.ref_name, 'pull-request/') && (github.event_name != 'workflow_dispatch' || inputs.sha == '' || inputs.sha == github.sha)) && github.ref_name || github.run_id }}
+  group: docker-build-${{ (startsWith(github.ref_name, 'pull-request/') && (github.event_name != 'workflow_dispatch' || true)) && github.ref_name || github.run_id }}
   cancel-in-progress: true
 
 permissions:
@@ -37,8 +26,8 @@ jobs:
       - id: decide
         env:
           EVENT: ${{ github.event_name }}
-          ONLY: ${{ inputs.only }}
-          WANT: ${{ inputs.sha }}
+          ONLY: 
+          WANT: 
         run: |
           stale=false
           mode=automatic
