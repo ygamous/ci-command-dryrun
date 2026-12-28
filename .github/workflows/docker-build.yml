@@ -76,7 +76,7 @@ jobs:
         run: sleep "${LINGER:-0}"
 
   gpu-verdict:
-    name: ${{ github.event_name == 'push' && 'GPU E2E verdict' || 'GPU E2E (requested run)' }}
+    name: GPU E2E verdict
     if: always()
     needs: [plan, e2e]
     runs-on: ubuntu-latest
